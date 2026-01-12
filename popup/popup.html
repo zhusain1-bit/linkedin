@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LinkedIn Automation</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <h1>LinkedIn Automation</h1>
+      <button class="settings-btn" id="openSettings" title="Settings">⚙️</button>
+    </div>
+
+    <!-- Message Sync Module -->
+    <div class="module">
+      <div class="module-header">
+        <div class="module-title">
+          <span class="icon">📬</span>
+          <span>Message Sync</span>
+        </div>
+        <span class="status-badge" id="syncStatus">Idle</span>
+      </div>
+
+      <div class="module-content">
+        <div class="info-row">
+          <span class="label">Last sync:</span>
+          <span class="value" id="lastSyncTime">Never</span>
+        </div>
+
+        <div class="info-row">
+          <span class="label">Auto-sync:</span>
+          <span class="value" id="autoSyncStatus">OFF</span>
+        </div>
+
+        <div class="progress-bar" id="syncProgress" style="display: none;">
+          <div class="progress-fill"></div>
+          <span class="progress-text">0%</span>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="syncNow">
+            <span class="btn-icon">🔄</span>
+            Sync Now
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Auto-Connect Module -->
+    <div class="module">
+      <div class="module-header">
+        <div class="module-title">
+          <span class="icon">🤝</span>
+          <span>Auto-Connect</span>
+        </div>
+        <span class="status-badge" id="connectStatus">Idle</span>
+      </div>
+
+      <div class="module-content">
+        <div class="info-row">
+          <span class="label">Today:</span>
+          <span class="value" id="dailyCount">0/20 sent</span>
+        </div>
+
+        <div class="info-row">
+          <span class="label">Queue:</span>
+          <span class="value" id="queueSize">0 profiles</span>
+        </div>
+
+        <div class="progress-bar" id="connectProgress" style="display: none;">
+          <div class="progress-fill"></div>
+          <span class="progress-text">0%</span>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="startConnect">
+            <span class="btn-icon">▶️</span>
+            Start
+          </button>
+          <button class="btn btn-secondary" id="pauseConnect" style="display: none;">
+            <span class="btn-icon">⏸️</span>
+            Pause
+          </button>
+          <button class="btn btn-secondary btn-sm" id="manageQueue">
+            Queue
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Writer Module -->
+    <div class="module">
+      <div class="module-header">
+        <div class="module-title">
+          <span class="icon">✍️</span>
+          <span>AI Writer</span>
+        </div>
+        <span class="status-badge active" id="aiStatus">Ready</span>
+      </div>
+
+      <div class="module-content">
+        <div class="ai-actions">
+          <button class="btn btn-block" id="generateReply">
+            <span class="btn-icon">💬</span>
+            Generate Reply
+          </button>
+          <button class="btn btn-block" id="generateFollowUp">
+            <span class="btn-icon">📨</span>
+            Write Follow-up
+          </button>
+          <button class="btn btn-block" id="generateConnectionNote">
+            <span class="btn-icon">👋</span>
+            Connection Note
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Activity Log -->
+    <div class="module">
+      <div class="module-header">
+        <div class="module-title">
+          <span class="icon">📊</span>
+          <span>Recent Activity</span>
+        </div>
+        <button class="btn-link" id="clearLog">Clear</button>
+      </div>
+
+      <div class="module-content">
+        <div class="activity-log" id="activityLog">
+          <div class="log-item empty">No recent activity</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+      <button class="btn-link" id="viewFullLog">View Full Log</button>
+      <span class="version">v1.0.0</span>
+    </div>
+  </div>
+
+  <!-- Queue Modal -->
+  <div class="modal" id="queueModal" style="display: none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Connection Queue</h2>
+        <button class="modal-close" id="closeQueueModal">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="queue-list" id="queueList">
+          <!-- Queue items will be added here -->
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="addToQueue">Add Profiles</button>
+          <button class="btn btn-danger" id="clearQueue">Clear Queue</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
