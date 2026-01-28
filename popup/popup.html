@@ -3,117 +3,96 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LinkedIn Automation</title>
+  <title>LinkedIn Auto-Connect</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <div class="container">
     <!-- Header -->
     <div class="header">
-      <h1>LinkedIn Automation</h1>
+      <h1>LinkedIn Auto-Connect</h1>
       <button class="settings-btn" id="openSettings" title="Settings">⚙️</button>
     </div>
 
-    <!-- Message Sync Module -->
-    <div class="module">
-      <div class="module-header">
-        <div class="module-title">
-          <span class="icon">📬</span>
-          <span>Message Sync</span>
-        </div>
-        <span class="status-badge" id="syncStatus">Idle</span>
-      </div>
-
-      <div class="module-content">
-        <div class="info-row">
-          <span class="label">Last sync:</span>
-          <span class="value" id="lastSyncTime">Never</span>
-        </div>
-
-        <div class="info-row">
-          <span class="label">Auto-sync:</span>
-          <span class="value" id="autoSyncStatus">OFF</span>
-        </div>
-
-        <div class="progress-bar" id="syncProgress" style="display: none;">
-          <div class="progress-fill"></div>
-          <span class="progress-text">0%</span>
-        </div>
-
-        <div class="actions">
-          <button class="btn btn-primary" id="syncNow">
-            <span class="btn-icon">🔄</span>
-            Sync Now
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Auto-Connect Module -->
+    <!-- Connection Queue Module -->
     <div class="module">
       <div class="module-header">
         <div class="module-title">
           <span class="icon">🤝</span>
-          <span>Auto-Connect</span>
+          <span>Connection Queue</span>
         </div>
-        <span class="status-badge" id="connectStatus">Idle</span>
+        <span class="status-badge" id="queueStatus">Ready</span>
       </div>
 
       <div class="module-content">
-        <div class="info-row">
-          <span class="label">Today:</span>
-          <span class="value" id="dailyCount">0/20 sent</span>
-        </div>
-
         <div class="info-row">
           <span class="label">Queue:</span>
           <span class="value" id="queueSize">0 profiles</span>
         </div>
 
-        <div class="progress-bar" id="connectProgress" style="display: none;">
-          <div class="progress-fill"></div>
-          <span class="progress-text">0%</span>
+        <div class="info-row">
+          <span class="label">Sent today:</span>
+          <span class="value" id="dailyCount">0/20</span>
         </div>
 
         <div class="actions">
-          <button class="btn btn-primary" id="startConnect">
-            <span class="btn-icon">▶️</span>
-            Start
+          <button class="btn btn-primary" id="addToQueue">
+            <span class="btn-icon">➕</span>
+            Add from Search
           </button>
-          <button class="btn btn-secondary" id="pauseConnect" style="display: none;">
-            <span class="btn-icon">⏸️</span>
-            Pause
+          <button class="btn btn-secondary" id="viewQueue">
+            <span class="btn-icon">📋</span>
+            View Queue
           </button>
-          <button class="btn btn-secondary btn-sm" id="manageQueue">
-            Queue
-          </button>
+        </div>
+
+        <div class="approval-mode" style="margin-top: 12px; padding: 12px; background: #e8f4f8; border-radius: 4px;">
+          <div style="font-size: 12px; color: #0a66c2; font-weight: 500; margin-bottom: 4px;">
+            ✓ Manual Approval Mode
+          </div>
+          <div style="font-size: 11px; color: #666;">
+            You'll review each connection request before sending
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- AI Writer Module -->
-    <div class="module">
+    <!-- Next Profile to Review (shown when queue has items) -->
+    <div class="module" id="reviewModule" style="display: none;">
       <div class="module-header">
         <div class="module-title">
-          <span class="icon">✍️</span>
-          <span>AI Writer</span>
+          <span class="icon">👤</span>
+          <span>Review Connection Request</span>
         </div>
-        <span class="status-badge active" id="aiStatus">Ready</span>
       </div>
 
       <div class="module-content">
-        <div class="ai-actions">
-          <button class="btn btn-block" id="generateReply">
-            <span class="btn-icon">💬</span>
-            Generate Reply
+        <div class="profile-preview" id="profilePreview">
+          <div class="profile-name" id="reviewName">Name</div>
+          <div class="profile-details" id="reviewDetails">Title • Company</div>
+          <div class="profile-url">
+            <a href="#" id="reviewUrl" target="_blank" style="font-size: 12px; color: #0a66c2;">View Profile →</a>
+          </div>
+        </div>
+
+        <div class="connection-note-preview" style="margin-top: 12px;">
+          <label style="font-size: 12px; font-weight: 500; color: #666; display: block; margin-bottom: 4px;">
+            Connection Note:
+          </label>
+          <textarea id="connectionNote" rows="3" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; font-family: inherit; resize: vertical;"></textarea>
+          <div style="font-size: 11px; color: #999; margin-top: 4px;">
+            Edit the note or leave blank for no note
+          </div>
+        </div>
+
+        <div class="actions" style="margin-top: 12px;">
+          <button class="btn btn-primary" id="approveConnection">
+            <span class="btn-icon">✓</span>
+            Send Request
           </button>
-          <button class="btn btn-block" id="generateFollowUp">
-            <span class="btn-icon">📨</span>
-            Write Follow-up
-          </button>
-          <button class="btn btn-block" id="generateConnectionNote">
-            <span class="btn-icon">👋</span>
-            Connection Note
+          <button class="btn btn-secondary" id="skipConnection">
+            <span class="btn-icon">⏭</span>
+            Skip
           </button>
         </div>
       </div>
@@ -138,8 +117,7 @@
 
     <!-- Footer -->
     <div class="footer">
-      <button class="btn-link" id="viewFullLog">View Full Log</button>
-      <span class="version">v1.0.0</span>
+      <span class="version">v1.0.0 • Manual Approval Mode</span>
     </div>
   </div>
 
@@ -155,7 +133,6 @@
           <!-- Queue items will be added here -->
         </div>
         <div class="modal-actions">
-          <button class="btn btn-secondary" id="addToQueue">Add Profiles</button>
           <button class="btn btn-danger" id="clearQueue">Clear Queue</button>
         </div>
       </div>

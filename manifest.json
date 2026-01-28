@@ -1,18 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "LinkedIn Automation Suite",
+  "name": "LinkedIn Auto-Connect Bot",
   "version": "1.0.0",
-  "description": "Comprehensive LinkedIn automation: message sync to Notion, auto-connect bot, and AI-powered message generation",
+  "description": "Automated LinkedIn connection requests with manual approval and customizable templates",
   "permissions": [
     "storage",
-    "alarms",
     "activeTab",
     "scripting"
   ],
   "host_permissions": [
-    "https://www.linkedin.com/*",
-    "https://api.notion.com/*",
-    "https://api.anthropic.com/*"
+    "https://www.linkedin.com/*"
   ],
   "background": {
     "service_worker": "scripts/background.js",

@@ -1,12 +1,12 @@
 /**
- * Connect Content Script
- * Handles automatic connection requests on LinkedIn
+ * Connect Content Script - Simplified for Manual Approval
+ * Handles profile scraping and connection request sending
  */
 
 (async function() {
   'use strict';
 
-  console.log('[LinkedIn Automation] Connect script loaded');
+  console.log('[LinkedIn Auto-Connect] Connect script loaded');
 
   const SELECTORS = {
     searchResults: '.search-results-container',
@@ -15,7 +15,14 @@
     personHeadline: '.entity-result__primary-subtitle',
     personLocation: '.entity-result__secondary-subtitle',
     profileLink: '.app-aware-link[href*="/in/"]',
-    connectButton: 'button[aria-label*="Invite"][aria-label*="to connect"], button:has-text("Connect")'
+    
+    // Profile page selectors
+    connectButton: 'button[aria-label*="Connect"]',
+    moreButton: 'button[aria-label="More actions"]',
+    addNoteButton: 'button[aria-label="Add a note"]',
+    noteTextarea: 'textarea[name="message"]',
+    sendButton: 'button[aria-label*="Send"]',
+    closeButton: 'button[aria-label*="Dismiss"]'
   };
 
   /**
@@ -86,7 +93,6 @@
           const nameEl = item.querySelector(SELECTORS.personName);
           const headlineEl = item.querySelector(SELECTORS.personHeadline);
           const locationEl = item.querySelector(SELECTORS.personLocation);
-          const connectBtn = item.querySelector(SELECTORS.connectButton);
 
           if (!nameEl) continue;
 
@@ -94,9 +100,8 @@
           const headline = headlineEl ? headlineEl.textContent.trim() : '';
           const location = locationEl ? locationEl.textContent.trim() : '';
           const profileUrl = extractProfileUrl(item);
-          const canConnect = !!connectBtn;
 
-          if (!profileUrl || !canConnect) continue;
+          if (!profileUrl) continue;
 
           // Extract title and company from headline
           const [title, company] = headline.split(' at ').map(s => s.trim());
@@ -127,17 +132,31 @@
    */
   async function sendConnectionRequest(profileUrl, note = '') {
     try {
-      console.log('[Connect] Sending request to:', profileUrl);
+      console.log('[Connect] Sending request, current URL:', window.location.href);
 
-      // Navigate to profile
-      window.location.href = profileUrl;
-      await delay(3, 5);
+      // Navigate to profile if not already there
+      if (!window.location.href.includes(profileUrl)) {
+        window.location.href = profileUrl;
+        await delay(3, 5);
+      }
 
       // Wait for page load
-      await waitForElement('.pv-top-card');
+      await waitForElement('.pv-top-card, .profile-topcard');
+      await delay(1, 2);
 
       // Find Connect button
-      const connectBtn = document.querySelector('button[aria-label*="Connect"], button:has-text("Connect")');
+      let connectBtn = document.querySelector(SELECTORS.connectButton);
+      
+      // If not found, try the More button
+      if (!connectBtn) {
+        const moreBtn = document.querySelector(SELECTORS.moreButton);
+        if (moreBtn) {
+          moreBtn.click();
+          await delay(0.5, 1);
+          connectBtn = document.querySelector(SELECTORS.connectButton);
+        }
+      }
+
       if (!connectBtn) {
         throw new Error('Connect button not found');
       }
@@ -149,13 +168,13 @@
       // Check if "Add a note" dialog appears
       if (note) {
         try {
-          const addNoteBtn = document.querySelector('button[aria-label*="Add a note"]');
+          const addNoteBtn = document.querySelector(SELECTORS.addNoteButton);
           if (addNoteBtn) {
             addNoteBtn.click();
             await delay(0.5, 1);
 
             // Type note
-            const noteTextarea = document.querySelector('textarea[name="message"]');
+            const noteTextarea = document.querySelector(SELECTORS.noteTextarea);
             if (noteTextarea) {
               noteTextarea.value = note;
               noteTextarea.dispatchEvent(new Event('input', { bubbles: true }));
@@ -168,7 +187,7 @@
       }
 
       // Click Send
-      const sendBtn = document.querySelector('button[aria-label*="Send"]');
+      const sendBtn = document.querySelector(SELECTORS.sendButton);
       if (sendBtn) {
         sendBtn.click();
         await delay(1, 2);
@@ -185,155 +204,24 @@
   }
 
   /**
-   * Process connection queue
-   */
-  async function processQueue() {
-    try {
-      console.log('[Connect] Processing connection queue...');
-
-      // Get settings
-      const settings = await chrome.storage.local.get([
-        'connectQueue',
-        'dailyConnectLimit',
-        'dailyConnectCount',
-        'connectionNoteTemplate',
-        'aiWriterEnabled',
-        'minDelay',
-        'maxDelay'
-      ]);
-
-      const queue = settings.connectQueue || [];
-      const limit = settings.dailyConnectLimit || 20;
-      const count = settings.dailyConnectCount || 0;
-      const noteTemplate = settings.connectionNoteTemplate || '';
-      const useAI = settings.aiWriterEnabled && !noteTemplate;
-      const minDelay = settings.minDelay || 2;
-      const maxDelay = settings.maxDelay || 5;
-
-      console.log(`[Connect] Queue: ${queue.length}, Sent today: ${count}/${limit}`);
-
-      if (count >= limit) {
-        console.log('[Connect] Daily limit reached');
-        return { success: false, error: 'Daily limit reached' };
-      }
-
-      if (queue.length === 0) {
-        console.log('[Connect] Queue is empty');
-        return { success: false, error: 'Queue is empty' };
-      }
-
-      const remaining = limit - count;
-      const toProcess = Math.min(remaining, queue.length);
-
-      console.log(`[Connect] Will process ${toProcess} connections`);
-
-      const results = {
-        sent: 0,
-        failed: 0,
-        errors: []
-      };
-
-      for (let i = 0; i < toProcess; i++) {
-        const profile = queue[0]; // Always take first item
-
-        try {
-          // Generate note
-          let note = '';
-          if (noteTemplate) {
-            note = noteTemplate
-              .replace(/\{\{name\}\}/g, profile.name)
-              .replace(/\{\{company\}\}/g, profile.company || '')
-              .replace(/\{\{title\}\}/g, profile.title || '');
-          } else if (useAI) {
-            // Request AI note from background
-            const aiResponse = await chrome.runtime.sendMessage({
-              action: 'generateConnectionNote',
-              profile
-            });
-            if (aiResponse.success) {
-              note = aiResponse.note;
-            }
-          }
-
-          // Send request
-          const result = await sendConnectionRequest(profile.url, note);
-
-          if (result.success) {
-            results.sent++;
-
-            // Update count
-            await chrome.storage.local.set({
-              dailyConnectCount: count + results.sent
-            });
-
-            // Log activity
-            await chrome.runtime.sendMessage({
-              action: 'logActivity',
-              type: 'connect',
-              message: `Connection request sent to ${profile.name}`
-            });
-
-          } else {
-            results.failed++;
-            results.errors.push({ profile: profile.name, error: result.error });
-          }
-
-          // Remove from queue
-          queue.shift();
-          await chrome.storage.local.set({ connectQueue: queue });
-
-          // Delay before next request
-          if (i < toProcess - 1) {
-            const delayTime = await delay(minDelay, maxDelay);
-            console.log(`[Connect] Waiting ${Math.round(delayTime / 1000)}s before next request...`);
-          }
-
-        } catch (error) {
-          console.error('[Connect] Error processing profile:', error);
-          results.failed++;
-          results.errors.push({ profile: profile.name, error: error.message });
-
-          // Remove from queue anyway to avoid getting stuck
-          queue.shift();
-          await chrome.storage.local.set({ connectQueue: queue });
-        }
-      }
-
-      console.log('[Connect] Processing complete:', results);
-      return { success: true, results };
-
-    } catch (error) {
-      console.error('[Connect] Error processing queue:', error);
-      return { success: false, error: error.message };
-    }
-  }
-
-  /**
    * Listen for messages
    */
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.action === 'addToQueue') {
+    if (message.action === 'scrapeSearchResults') {
       scrapeSearchResults()
-        .then(profiles => {
-          // Send to background to add to queue
-          return chrome.runtime.sendMessage({
-            action: 'addProfilesToQueue',
-            profiles
-          });
-        })
-        .then(result => sendResponse({ success: true, count: result.count }))
+        .then(profiles => sendResponse({ success: true, profiles }))
         .catch(error => sendResponse({ success: false, error: error.message }));
       return true;
     }
 
-    if (message.action === 'processQueue') {
-      processQueue()
+    if (message.action === 'sendConnectionRequest') {
+      sendConnectionRequest(message.profileUrl, message.note)
         .then(result => sendResponse(result))
         .catch(error => sendResponse({ success: false, error: error.message }));
       return true;
     }
   });
 
-  console.log('[LinkedIn Automation] Connect script ready');
+  console.log('[LinkedIn Auto-Connect] Connect script ready');
 
 })();

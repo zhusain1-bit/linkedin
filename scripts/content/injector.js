@@ -1,6 +1,6 @@
 /**
- * Content Script Injector
- * Determines which scripts to load based on the current LinkedIn page
+ * Content Script Injector - Simplified
+ * Loads appropriate scripts based on the current LinkedIn page
  */
 
 (function() {
@@ -8,19 +8,17 @@
 
   const currentUrl = window.location.href;
 
-  console.log('[LinkedIn Automation] Injector loaded on:', currentUrl);
+  console.log('[LinkedIn Auto-Connect] Injector loaded on:', currentUrl);
 
-  // Determine which page we're on and load appropriate scripts
-  if (currentUrl.includes('/messaging/')) {
-    loadScript('messaging.js');
-  } else if (currentUrl.includes('/in/') && !currentUrl.includes('/search/')) {
-    loadScript('profile.js');
-  } else if (currentUrl.includes('/search/results/')) {
+  // Load connect script on search results and profile pages
+  if (currentUrl.includes('/search/results/') || currentUrl.includes('/in/')) {
     loadScript('connect.js');
   }
 
-  // Always load actions script (for AI generation, etc.)
-  loadScript('actions.js');
+  // Also load profile script if on a profile page
+  if (currentUrl.includes('/in/') && !currentUrl.includes('/search/')) {
+    loadScript('profile.js');
+  }
 
   /**
    * Load a content script dynamically
@@ -39,7 +37,7 @@
    */
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Forward messages to loaded scripts via custom events
-    window.dispatchEvent(new CustomEvent('linkedinAutomationMessage', {
+    window.dispatchEvent(new CustomEvent('linkedinAutoConnectMessage', {
       detail: message
     }));
 

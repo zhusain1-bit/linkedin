@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LinkedIn Automation - Settings</title>
+  <title>LinkedIn Auto-Connect - Settings</title>
   <style>
     * {
       margin: 0;
@@ -19,7 +19,7 @@
     }
 
     .container {
-      max-width: 800px;
+      max-width: 700px;
       margin: 0 auto;
       background: white;
       border-radius: 8px;
@@ -77,7 +77,6 @@
     }
 
     input[type="text"],
-    input[type="password"],
     input[type="number"],
     textarea {
       width: 100%;
@@ -97,28 +96,6 @@
     textarea {
       resize: vertical;
       min-height: 80px;
-    }
-
-    .checkbox-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      cursor: pointer;
-    }
-
-    .inline-group {
-      display: flex;
-      gap: 16px;
-      align-items: center;
-    }
-
-    .inline-group .form-group {
-      flex: 1;
     }
 
     .btn {
@@ -149,15 +126,6 @@
       background: #e8e7e3;
     }
 
-    .btn-danger {
-      background: #cc1016;
-      color: white;
-    }
-
-    .btn-danger:hover {
-      background: #a00d11;
-    }
-
     .actions {
       display: flex;
       gap: 12px;
@@ -177,96 +145,21 @@
       border: 1px solid #c3e6cb;
     }
 
-    .status-message.error {
-      background: #f8d7da;
-      color: #721c24;
-      border: 1px solid #f5c6cb;
-    }
-
     .status-message.show {
       display: block;
-    }
-
-    .badge {
-      display: inline-block;
-      padding: 4px 8px;
-      border-radius: 4px;
-      font-size: 12px;
-      font-weight: 500;
-      background: #e8e7e3;
-      color: #666;
-    }
-
-    .badge.active {
-      background: #d4edda;
-      color: #155724;
     }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>⚙️ LinkedIn Automation Settings</h1>
+      <h1>⚙️ Auto-Connect Settings</h1>
     </div>
 
     <div class="content">
-      <!-- API Keys Section -->
+      <!-- Connection Settings -->
       <div class="section">
-        <h2>🔑 API Keys</h2>
-
-        <div class="form-group">
-          <label for="notionToken">Notion Integration Token</label>
-          <input type="password" id="notionToken" placeholder="secret_...">
-          <div class="help-text">
-            Get your token from <a href="https://www.notion.so/my-integrations" target="_blank">Notion Integrations</a>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="notionDatabaseId">Notion Database ID</label>
-          <input type="text" id="notionDatabaseId" placeholder="abc123...">
-          <div class="help-text">
-            Copy from your database URL: notion.so/[your-workspace]/[DATABASE_ID]?v=...
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="claudeApiKey">Claude API Key</label>
-          <input type="password" id="claudeApiKey" placeholder="sk-ant-...">
-          <div class="help-text">
-            Get your API key from <a href="https://console.anthropic.com/" target="_blank">Anthropic Console</a>
-          </div>
-        </div>
-
-        <button class="btn btn-secondary" id="testConnection">Test Connections</button>
-      </div>
-
-      <!-- Auto-Sync Settings -->
-      <div class="section">
-        <h2>📬 Auto-Sync Settings</h2>
-
-        <div class="checkbox-group form-group">
-          <input type="checkbox" id="autoSyncEnabled">
-          <label for="autoSyncEnabled">Enable automatic message syncing</label>
-        </div>
-
-        <div class="form-group">
-          <label for="autoSyncInterval">Sync Interval (minutes)</label>
-          <input type="number" id="autoSyncInterval" min="15" max="1440" value="360">
-          <div class="help-text">
-            How often to sync messages automatically (15 min - 24 hours)
-          </div>
-        </div>
-      </div>
-
-      <!-- Auto-Connect Settings -->
-      <div class="section">
-        <h2>🤝 Auto-Connect Bot</h2>
-
-        <div class="checkbox-group form-group">
-          <input type="checkbox" id="autoConnectEnabled">
-          <label for="autoConnectEnabled">Enable automatic connection requests</label>
-        </div>
+        <h2>🤝 Connection Settings</h2>
 
         <div class="form-group">
           <label for="dailyConnectLimit">Daily Connection Limit</label>
@@ -277,44 +170,25 @@
         </div>
 
         <div class="form-group">
-          <label for="connectionNoteTemplate">Connection Note Template (optional)</label>
+          <label for="connectionNoteTemplate">Connection Note Template</label>
           <textarea id="connectionNoteTemplate" placeholder="Hi {{name}}, I'd love to connect!"></textarea>
           <div class="help-text">
-            Use {{name}}, {{company}}, {{title}} as placeholders. Leave empty to use AI-generated notes.
+            Use {{name}}, {{company}}, {{title}} as placeholders. Leave empty for no note.
           </div>
-        </div>
-      </div>
-
-      <!-- AI Writer Settings -->
-      <div class="section">
-        <h2>✍️ AI Writer Settings</h2>
-
-        <div class="checkbox-group form-group">
-          <input type="checkbox" id="aiWriterEnabled">
-          <label for="aiWriterEnabled">Enable AI message generation</label>
-        </div>
-
-        <div class="form-group">
-          <label for="claudeModel">Claude Model</label>
-          <select id="claudeModel" style="width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 4px;">
-            <option value="claude-sonnet-4-5-20250929">Claude Sonnet 4.5 (Recommended)</option>
-            <option value="claude-opus-4-5-20251101">Claude Opus 4.5 (Most capable)</option>
-            <option value="claude-3-5-sonnet-20241022">Claude 3.5 Sonnet</option>
-          </select>
         </div>
       </div>
 
       <!-- Safety Settings -->
       <div class="section">
-        <h2>🛡️ Safety & Rate Limiting</h2>
+        <h2>🛡️ Safety & Delays</h2>
 
-        <div class="inline-group">
-          <div class="form-group">
+        <div style="display: flex; gap: 16px;">
+          <div class="form-group" style="flex: 1;">
             <label for="minDelay">Min Delay (seconds)</label>
             <input type="number" id="minDelay" min="1" max="10" value="2">
           </div>
 
-          <div class="form-group">
+          <div class="form-group" style="flex: 1;">
             <label for="maxDelay">Max Delay (seconds)</label>
             <input type="number" id="maxDelay" min="2" max="30" value="5">
           </div>
@@ -322,23 +196,6 @@
 
         <div class="help-text" style="margin-bottom: 16px;">
           Random delays between actions to mimic human behavior
-        </div>
-
-        <div class="checkbox-group form-group">
-          <input type="checkbox" id="workingHoursOnly">
-          <label for="workingHoursOnly">Only run during working hours</label>
-        </div>
-
-        <div class="inline-group">
-          <div class="form-group">
-            <label for="workingHoursStart">Start Hour (0-23)</label>
-            <input type="number" id="workingHoursStart" min="0" max="23" value="9">
-          </div>
-
-          <div class="form-group">
-            <label for="workingHoursEnd">End Hour (0-23)</label>
-            <input type="number" id="workingHoursEnd" min="0" max="23" value="18">
-          </div>
         </div>
       </div>
 

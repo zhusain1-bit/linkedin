@@ -425,3 +425,27 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #999;
 }
+/* Profile Preview */
+.profile-preview {
+  padding: 12px;
+  background: #f8f9fa;
+  border-radius: 4px;
+  margin-bottom: 12px;
+}
+
+.profile-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.profile-details {
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 8px;
+}
+
+.profile-url {
+  margin-top: 8px;
+}

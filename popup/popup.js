@@ -1,53 +1,40 @@
 /**
- * Popup Script
- * Main control panel for LinkedIn Automation extension
+ * Popup Script - Simplified for Auto-Connect with Manual Approval
  */
 
 // Initialize popup when DOM is ready
 document.addEventListener('DOMContentLoaded', init);
 
-let state = {
-  syncRunning: false,
-  connectRunning: false,
-  settings: {}
-};
+let currentProfile = null;
 
 async function init() {
   // Load initial state
   await loadState();
   setupEventListeners();
+
+  // Check if there's a profile to review
+  await showNextProfile();
+
+  // Start polling for updates
   startPolling();
 }
 
 /**
- * Load state from storage and background
+ * Load state from storage
  */
 async function loadState() {
   try {
-    // Get settings
-    state.settings = await chrome.storage.local.get(null);
-
-    // Update UI
-    updateSyncStatus();
-    updateConnectStatus();
-    updateActivityLog();
-
-    // Get last sync time
-    const lastSync = state.settings.lastSyncTime;
-    if (lastSync) {
-      document.getElementById('lastSyncTime').textContent = formatTime(lastSync);
-    }
-
-    // Update auto-sync status
-    const autoSync = state.settings.autoSyncEnabled;
-    document.getElementById('autoSyncStatus').textContent = autoSync ? 'ON ⏰' : 'OFF';
-
-    // Update daily connect count
-    await updateDailyCount();
+    const settings = await chrome.storage.local.get(null);
 
     // Update queue size
-    const queue = state.settings.connectQueue || [];
-    document.getElementById('queueSize').textContent = `${queue.length} profiles`;
+    const queue = settings.connectQueue || [];
+    document.getElementById('queueSize').textContent = `${queue.length} profile${queue.length !== 1 ? 's' : ''}`;
+
+    // Update daily count
+    await updateDailyCount();
+
+    // Update activity log
+    updateActivityLog(settings.activityLog || []);
 
   } catch (error) {
     console.error('Error loading state:', error);
@@ -63,218 +50,214 @@ function setupEventListeners() {
     chrome.runtime.openOptionsPage();
   });
 
-  // Sync Now button
-  document.getElementById('syncNow').addEventListener('click', startSync);
+  // Add to queue button
+  document.getElementById('addToQueue').addEventListener('click', addToQueue);
 
-  // Auto-connect buttons
-  document.getElementById('startConnect').addEventListener('click', startAutoConnect);
-  document.getElementById('pauseConnect').addEventListener('click', pauseAutoConnect);
-  document.getElementById('manageQueue').addEventListener('click', openQueueModal);
-
-  // AI Writer buttons
-  document.getElementById('generateReply').addEventListener('click', () => generateAI('reply'));
-  document.getElementById('generateFollowUp').addEventListener('click', () => generateAI('followUp'));
-  document.getElementById('generateConnectionNote').addEventListener('click', () => generateAI('connectionNote'));
-
-  // Activity log
-  document.getElementById('clearLog').addEventListener('click', clearActivityLog);
-  document.getElementById('viewFullLog').addEventListener('click', viewFullLog);
+  // View queue button
+  document.getElementById('viewQueue').addEventListener('click', openQueueModal);
 
   // Queue modal
   document.getElementById('closeQueueModal').addEventListener('click', closeQueueModal);
-  document.getElementById('addToQueue').addEventListener('click', addToQueue);
   document.getElementById('clearQueue').addEventListener('click', clearQueue);
+
+  // Approval buttons
+  document.getElementById('approveConnection').addEventListener('click', approveConnection);
+  document.getElementById('skipConnection').addEventListener('click', skipConnection);
+
+  // Activity log
+  document.getElementById('clearLog').addEventListener('click', clearActivityLog);
 }
 
 /**
- * Start message sync
+ * Show next profile to review
  */
-async function startSync() {
+async function showNextProfile() {
   try {
-    // Check if API keys are configured
-    if (!state.settings.notionToken || !state.settings.notionDatabaseId) {
-      alert('Please configure Notion API credentials in Settings first.');
-      chrome.runtime.openOptionsPage();
+    const { connectQueue = [], dailyConnectCount = 0, dailyConnectLimit = 20 } =
+      await chrome.storage.local.get(['connectQueue', 'dailyConnectCount', 'dailyConnectLimit']);
+
+    // Check if daily limit reached
+    if (dailyConnectCount >= dailyConnectLimit) {
+      document.getElementById('reviewModule').style.display = 'none';
+      document.getElementById('queueStatus').textContent = 'Daily Limit Reached';
+      document.getElementById('queueStatus').className = 'status-badge error';
+      addLog('info', 'Daily connection limit reached. Try again tomorrow.');
       return;
     }
 
-    // Disable button
-    const btn = document.getElementById('syncNow');
-    btn.disabled = true;
-    btn.innerHTML = '<span class="btn-icon">⏳</span>Syncing...';
+    // Check if queue has items
+    if (connectQueue.length === 0) {
+      document.getElementById('reviewModule').style.display = 'none';
+      document.getElementById('queueStatus').textContent = 'Queue Empty';
+      document.getElementById('queueStatus').className = 'status-badge';
+      return;
+    }
 
-    // Update status
-    document.getElementById('syncStatus').textContent = 'Running';
-    document.getElementById('syncStatus').className = 'status-badge running';
+    // Show first profile
+    currentProfile = connectQueue[0];
+    document.getElementById('reviewModule').style.display = 'block';
+    document.getElementById('queueStatus').textContent = 'Awaiting Approval';
+    document.getElementById('queueStatus').className = 'status-badge running';
 
-    // Show progress bar
-    const progressBar = document.getElementById('syncProgress');
-    progressBar.style.display = 'block';
+    // Fill in profile details
+    document.getElementById('reviewName').textContent = currentProfile.name;
+    document.getElementById('reviewDetails').textContent =
+      `${currentProfile.title || 'Title not available'}${currentProfile.company ? ' • ' + currentProfile.company : ''}`;
+    document.getElementById('reviewUrl').href = currentProfile.url;
 
-    // Send message to background to start sync
+    // Generate connection note from template
+    const { connectionNoteTemplate = '' } = await chrome.storage.local.get('connectionNoteTemplate');
+    let note = connectionNoteTemplate
+      .replace(/\{\{name\}\}/g, currentProfile.name)
+      .replace(/\{\{company\}\}/g, currentProfile.company || '')
+      .replace(/\{\{title\}\}/g, currentProfile.title || '');
+
+    document.getElementById('connectionNote').value = note;
+
+  } catch (error) {
+    console.error('Error showing next profile:', error);
+  }
+}
+
+/**
+ * Approve connection request
+ */
+async function approveConnection() {
+  try {
+    if (!currentProfile) return;
+
+    const note = document.getElementById('connectionNote').value.trim();
+
+    // Disable buttons
+    document.getElementById('approveConnection').disabled = true;
+    document.getElementById('skipConnection').disabled = true;
+
+    addLog('connect', `Sending connection request to ${currentProfile.name}...`);
+
+    // Send request via background script
     const response = await chrome.runtime.sendMessage({
-      action: 'startSync'
+      action: 'sendConnectionRequest',
+      profile: currentProfile,
+      note: note
     });
 
     if (response.success) {
-      addLog('sync', 'Message sync completed successfully');
-      document.getElementById('lastSyncTime').textContent = formatTime(new Date());
+      addLog('success', `✓ Connection request sent to ${currentProfile.name}`);
+
+      // Increment daily count
+      const { dailyConnectCount = 0 } = await chrome.storage.local.get('dailyConnectCount');
+      await chrome.storage.local.set({ dailyConnectCount: dailyConnectCount + 1 });
+
+      // Remove from queue
+      await removeFirstFromQueue();
+
+      // Update UI
+      await loadState();
+      await showNextProfile();
     } else {
-      addLog('error', 'Sync failed: ' + response.error);
+      addLog('error', `✗ Failed to send request to ${currentProfile.name}: ${response.error}`);
     }
 
   } catch (error) {
-    console.error('Sync error:', error);
-    addLog('error', 'Sync error: ' + error.message);
+    console.error('Error approving connection:', error);
+    addLog('error', 'Error sending connection request: ' + error.message);
   } finally {
-    // Re-enable button
-    const btn = document.getElementById('syncNow');
-    btn.disabled = false;
-    btn.innerHTML = '<span class="btn-icon">🔄</span>Sync Now';
-
-    // Hide progress bar
-    document.getElementById('syncProgress').style.display = 'none';
-
-    // Update status
-    updateSyncStatus();
+    // Re-enable buttons
+    document.getElementById('approveConnection').disabled = false;
+    document.getElementById('skipConnection').disabled = false;
   }
 }
 
 /**
- * Start auto-connect bot
+ * Skip current profile
  */
-async function startAutoConnect() {
+async function skipConnection() {
   try {
-    // Check if API keys are configured (if using AI notes)
-    if (state.settings.aiWriterEnabled && !state.settings.claudeApiKey) {
-      alert('Please configure Claude API key in Settings for AI-generated connection notes.');
-      chrome.runtime.openOptionsPage();
-      return;
-    }
+    if (!currentProfile) return;
 
-    // Check if queue has profiles
-    const queue = state.settings.connectQueue || [];
-    if (queue.length === 0) {
-      alert('Connection queue is empty. Add profiles first.');
-      return;
-    }
+    addLog('info', `Skipped ${currentProfile.name}`);
+
+    // Remove from queue
+    await removeFirstFromQueue();
 
     // Update UI
-    document.getElementById('startConnect').style.display = 'none';
-    document.getElementById('pauseConnect').style.display = 'inline-flex';
-    document.getElementById('connectStatus').textContent = 'Running';
-    document.getElementById('connectStatus').className = 'status-badge running';
-
-    // Send message to background
-    const response = await chrome.runtime.sendMessage({
-      action: 'startAutoConnect'
-    });
-
-    if (response.success) {
-      addLog('connect', 'Auto-connect started');
-    } else {
-      addLog('error', 'Failed to start auto-connect: ' + response.error);
-      pauseAutoConnect();
-    }
+    await loadState();
+    await showNextProfile();
 
   } catch (error) {
-    console.error('Auto-connect error:', error);
-    addLog('error', 'Auto-connect error: ' + error.message);
-    pauseAutoConnect();
+    console.error('Error skipping profile:', error);
   }
 }
 
 /**
- * Pause auto-connect bot
+ * Remove first profile from queue
  */
-async function pauseAutoConnect() {
-  try {
-    // Update UI
-    document.getElementById('startConnect').style.display = 'inline-flex';
-    document.getElementById('pauseConnect').style.display = 'none';
-
-    // Send message to background
-    await chrome.runtime.sendMessage({
-      action: 'pauseAutoConnect'
-    });
-
-    addLog('connect', 'Auto-connect paused');
-    updateConnectStatus();
-
-  } catch (error) {
-    console.error('Pause error:', error);
-  }
+async function removeFirstFromQueue() {
+  const { connectQueue = [] } = await chrome.storage.local.get('connectQueue');
+  connectQueue.shift();
+  await chrome.storage.local.set({ connectQueue });
 }
 
 /**
- * Generate AI message
+ * Add profiles to queue from LinkedIn search
  */
-async function generateAI(type) {
+async function addToQueue() {
   try {
-    // Check if Claude API key is configured
-    if (!state.settings.claudeApiKey) {
-      alert('Please configure Claude API key in Settings first.');
-      chrome.runtime.openOptionsPage();
-      return;
-    }
+    // Get current tab
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
     // Check if we're on LinkedIn
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab.url.includes('linkedin.com')) {
-      alert('Please navigate to LinkedIn first.');
+    if (!tab || !tab.url.includes('linkedin.com')) {
+      alert('Please navigate to a LinkedIn search results page first.\n\nExample: Search for "Product Managers in NYC" and then click "Add from Search".');
       return;
     }
+
+    // Check if we're on a search results page
+    if (!tab.url.includes('/search/results/')) {
+      alert('Please navigate to LinkedIn search results.\n\nGo to LinkedIn → Search for people → Then click "Add from Search".');
+      return;
+    }
+
+    addLog('info', 'Scraping profiles from search results...');
 
     // Send message to content script
     const response = await chrome.tabs.sendMessage(tab.id, {
-      action: 'generateAI',
-      type
+      action: 'scrapeSearchResults'
     });
 
     if (response && response.success) {
-      addLog('ai', `Generated ${type} message`);
+      // Add profiles to queue
+      await chrome.runtime.sendMessage({
+        action: 'addProfilesToQueue',
+        profiles: response.profiles
+      });
+
+      addLog('success', `✓ Added ${response.profiles.length} profiles to queue`);
+      await loadState();
+      await showNextProfile();
     } else {
-      addLog('error', 'Failed to generate message');
+      alert('Failed to scrape profiles. Make sure you\'re on a LinkedIn search results page.');
     }
 
   } catch (error) {
-    console.error('AI generation error:', error);
-    addLog('error', 'AI error: ' + error.message);
+    console.error('Add to queue error:', error);
+    alert('Error adding profiles to queue. Make sure you\'re on a LinkedIn search results page and the extension has permission to access it.');
   }
-}
-
-/**
- * Update sync status
- */
-function updateSyncStatus() {
-  const status = document.getElementById('syncStatus');
-  status.textContent = 'Idle';
-  status.className = 'status-badge';
-}
-
-/**
- * Update connect status
- */
-function updateConnectStatus() {
-  const status = document.getElementById('connectStatus');
-  status.textContent = 'Idle';
-  status.className = 'status-badge';
 }
 
 /**
  * Update daily connect count
  */
 async function updateDailyCount() {
-  const count = state.settings.dailyConnectCount || 0;
-  const limit = state.settings.dailyConnectLimit || 20;
-  document.getElementById('dailyCount').textContent = `${count}/${limit} sent`;
+  const { dailyConnectCount = 0, dailyConnectLimit = 20 } =
+    await chrome.storage.local.get(['dailyConnectCount', 'dailyConnectLimit']);
+  document.getElementById('dailyCount').textContent = `${dailyConnectCount}/${dailyConnectLimit}`;
 }
 
 /**
  * Update activity log
  */
-async function updateActivityLog() {
-  const log = state.settings.activityLog || [];
+function updateActivityLog(log) {
   const logContainer = document.getElementById('activityLog');
 
   if (log.length === 0) {
@@ -284,7 +267,7 @@ async function updateActivityLog() {
 
   // Show last 5 entries
   logContainer.innerHTML = log.slice(0, 5).map(entry => `
-    <div class="log-item ${entry.type === 'error' ? 'error' : 'success'}">
+    <div class="log-item ${entry.type === 'error' ? 'error' : (entry.type === 'success' ? 'success' : '')}">
       <div class="log-time">${formatTime(entry.timestamp)}</div>
       <div class="log-message">${entry.message}</div>
     </div>
@@ -295,24 +278,21 @@ async function updateActivityLog() {
  * Add log entry
  */
 async function addLog(type, message) {
-  // Add to storage
-  const log = state.settings.activityLog || [];
-  log.unshift({
+  const { activityLog = [] } = await chrome.storage.local.get('activityLog');
+
+  activityLog.unshift({
     timestamp: new Date().toISOString(),
     type,
     message
   });
 
   // Keep only last 100
-  if (log.length > 100) {
-    log.pop();
+  if (activityLog.length > 100) {
+    activityLog.pop();
   }
 
-  await chrome.storage.local.set({ activityLog: log });
-  state.settings.activityLog = log;
-
-  // Update UI
-  updateActivityLog();
+  await chrome.storage.local.set({ activityLog });
+  updateActivityLog(activityLog);
 }
 
 /**
@@ -321,42 +301,8 @@ async function addLog(type, message) {
 async function clearActivityLog() {
   if (confirm('Clear activity log?')) {
     await chrome.storage.local.set({ activityLog: [] });
-    state.settings.activityLog = [];
-    updateActivityLog();
+    updateActivityLog([]);
   }
-}
-
-/**
- * View full log
- */
-function viewFullLog() {
-  // Open a new page with full log
-  const logWindow = window.open('', 'Activity Log', 'width=600,height=800');
-  const log = state.settings.activityLog || [];
-
-  logWindow.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>Activity Log</title>
-      <style>
-        body { font-family: monospace; padding: 20px; }
-        .entry { padding: 10px; margin-bottom: 10px; border-left: 3px solid #0a66c2; background: #f8f9fa; }
-        .error { border-left-color: #cc1016; background: #fff5f5; }
-        .time { color: #999; font-size: 12px; }
-      </style>
-    </head>
-    <body>
-      <h1>Activity Log</h1>
-      ${log.map(entry => `
-        <div class="entry ${entry.type === 'error' ? 'error' : ''}">
-          <div class="time">${formatTime(entry.timestamp)}</div>
-          <div>${entry.message}</div>
-        </div>
-      `).join('')}
-    </body>
-    </html>
-  `);
 }
 
 /**
@@ -367,13 +313,13 @@ async function openQueueModal() {
   modal.style.display = 'flex';
 
   // Load queue
-  const queue = state.settings.connectQueue || [];
+  const { connectQueue = [] } = await chrome.storage.local.get('connectQueue');
   const queueList = document.getElementById('queueList');
 
-  if (queue.length === 0) {
+  if (connectQueue.length === 0) {
     queueList.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">Queue is empty</div>';
   } else {
-    queueList.innerHTML = queue.map((profile, index) => `
+    queueList.innerHTML = connectQueue.map((profile, index) => `
       <div class="queue-item" data-index="${index}">
         <div class="queue-item-info">
           <div class="queue-item-name">${profile.name}</div>
@@ -396,43 +342,15 @@ function closeQueueModal() {
  * Remove from queue
  */
 window.removeFromQueue = async function(index) {
-  const queue = state.settings.connectQueue || [];
-  queue.splice(index, 1);
-  await chrome.storage.local.set({ connectQueue: queue });
-  state.settings.connectQueue = queue;
+  const { connectQueue = [] } = await chrome.storage.local.get('connectQueue');
+  const removedProfile = connectQueue[index];
+  connectQueue.splice(index, 1);
+  await chrome.storage.local.set({ connectQueue });
+  addLog('info', `Removed ${removedProfile.name} from queue`);
   openQueueModal(); // Refresh
-  document.getElementById('queueSize').textContent = `${queue.length} profiles`;
+  await loadState();
+  await showNextProfile();
 };
-
-/**
- * Add to queue
- */
-async function addToQueue() {
-  // Check if we're on LinkedIn
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab.url.includes('linkedin.com')) {
-    alert('Please navigate to LinkedIn search results or a profile page.');
-    return;
-  }
-
-  try {
-    // Send message to content script to scrape profiles
-    const response = await chrome.tabs.sendMessage(tab.id, {
-      action: 'addToQueue'
-    });
-
-    if (response && response.success) {
-      addLog('connect', `Added ${response.count} profiles to queue`);
-      await loadState(); // Refresh state
-      openQueueModal(); // Refresh modal
-    } else {
-      alert('Failed to add profiles. Make sure you\'re on a search results page.');
-    }
-  } catch (error) {
-    console.error('Add to queue error:', error);
-    alert('Error adding profiles to queue: ' + error.message);
-  }
-}
 
 /**
  * Clear queue
@@ -440,10 +358,10 @@ async function addToQueue() {
 async function clearQueue() {
   if (confirm('Clear entire connection queue?')) {
     await chrome.storage.local.set({ connectQueue: [] });
-    state.settings.connectQueue = [];
-    openQueueModal(); // Refresh
-    document.getElementById('queueSize').textContent = '0 profiles';
-    addLog('connect', 'Queue cleared');
+    addLog('info', 'Queue cleared');
+    closeQueueModal();
+    await loadState();
+    await showNextProfile();
   }
 }
 
@@ -453,7 +371,7 @@ async function clearQueue() {
 function startPolling() {
   setInterval(async () => {
     await loadState();
-  }, 5000); // Poll every 5 seconds
+  }, 10000); // Poll every 10 seconds
 }
 
 /**
